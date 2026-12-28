@@ -1,0 +1,148 @@
+name: Deploy
+
+on:
+  push:
+    branches:
+      - main
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      image: ${{ steps.meta.outputs.image }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Image name
+        id: meta
+        run: |
+          repo="$(echo "${GITHUB_REPOSITORY}" | tr '[:upper:]' '[:lower:]')"
+          echo "image=ghcr.io/${repo}" >> "$GITHUB_OUTPUT"
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: |
+            ${{ steps.meta.outputs.image }}:latest
+            ${{ steps.meta.outputs.image }}:${{ github.sha }}
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    env:
+      APP_IMAGE: ${{ needs.build.outputs.image }}:${{ github.sha }}
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_ACTOR: ${{ github.actor }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Check the VPS
+        uses: appleboy/ssh-action@v1.2.2
+        env:
+          DOMAIN: ${{ secrets.DOMAIN }}
+          AUTH_EMAIL: ${{ secrets.AUTH_EMAIL }}
+          AUTH_NAME: ${{ secrets.AUTH_NAME }}
+          AUTH_PASSWORD: ${{ secrets.AUTH_PASSWORD }}
+          AUTH_SECRET: ${{ secrets.AUTH_SECRET }}
+          POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          password: ${{ secrets.VPS_SSH_PASSWORD }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          envs: DOMAIN,AUTH_EMAIL,AUTH_NAME,AUTH_PASSWORD,AUTH_SECRET,POSTGRES_PASSWORD
+          script: |
+            set -eu
+            mkdir -p /apply-desk
+            docker compose version
+            if [ -f /apply-desk/.env ]; then
+              echo "/apply-desk/.env already exists"
+              exit 0
+            fi
+            domain="${DOMAIN:-jobs.imranwebstudio.me}"
+            auth_email="${AUTH_EMAIL:-imranwebstudio@gmail.com}"
+            auth_name="${AUTH_NAME:-MD Imran}"
+            if [ -z "${AUTH_SECRET:-}" ]; then
+              AUTH_SECRET="$(openssl rand -base64 32)"
+            fi
+            if [ -z "${POSTGRES_PASSWORD:-}" ]; then
+              POSTGRES_PASSWORD="$(openssl rand -base64 24 | tr -d '/+=' | cut -c1-24)"
+            fi
+            generated_password=0
+            if [ -z "${AUTH_PASSWORD:-}" ]; then
+              AUTH_PASSWORD="$(openssl rand -base64 18 | tr -d '/+=' | cut -c1-20)"
+              generated_password=1
+            fi
+            umask 077
+            {
+              printf 'POSTGRES_PASSWORD=%s\n' "$POSTGRES_PASSWORD"
+              printf 'APP_IMAGE=%s\n' "ghcr.io/imran-webstudio/apply-desk:latest"
+              printf 'AUTH_SECRET=%s\n' "$AUTH_SECRET"
+              printf 'NEXTAUTH_SECRET=%s\n' "$AUTH_SECRET"
+              printf 'AUTH_URL=%s\n' "https://${domain}"
+              printf 'NEXTAUTH_URL=%s\n' "https://${domain}"
+              printf 'AUTH_EMAIL=%s\n' "$auth_email"
+              printf 'AUTH_PASSWORD=%s\n' "$AUTH_PASSWORD"
+              printf 'AUTH_NAME=%s\n' "$auth_name"
+            } > /apply-desk/.env
+            echo "Created /apply-desk/.env for https://${domain}"
+            if [ "$generated_password" -eq 1 ]; then
+              echo "AUTH_PASSWORD was generated on the server. Read it from /apply-desk/.env. It is not printed here."
+            fi
+
+      - name: Copy the production compose file
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          password: ${{ secrets.VPS_SSH_PASSWORD }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          source: compose.prod.yml
+          target: /apply-desk
+          strip_components: 0
+          overwrite: true
+
+      - name: Pull the image and start Compose
+        uses: appleboy/ssh-action@v1.2.2
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          password: ${{ secrets.VPS_SSH_PASSWORD }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          envs: APP_IMAGE,GITHUB_TOKEN,GH_ACTOR
+          script: |
+            set -eu
+            cd /apply-desk
+            echo "$GITHUB_TOKEN" | docker login ghcr.io -u "$GH_ACTOR" --password-stdin
+            docker compose -f compose.prod.yml pull
+            docker compose -f compose.prod.yml up -d
+            docker image prune -f
+            docker logout ghcr.io
+
+      - name: Check the public login page
+        continue-on-error: true
+        run: |
+          curl --fail --silent --show-error --max-time 30 \
+            "https://${{ secrets.DOMAIN }}/login" -o /dev/null

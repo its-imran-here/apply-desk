@@ -1,0 +1,16 @@
+[Unit]
+Description=Apply Desk at https://jobs.imranwebstudio.me
+After=network.target
+
+[Service]
+Type=simple
+User=www-data
+WorkingDirectory=/apply-desk
+EnvironmentFile=/apply-desk/.env
+Environment=NODE_ENV=production
+ExecStart=/usr/bin/node node_modules/next/dist/bin/next start -H 127.0.0.1 -p 3010
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

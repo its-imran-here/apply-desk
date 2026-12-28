@@ -1,0 +1,10 @@
+# Site block for the Caddy already running on the VPS host.
+# Paste it into /etc/caddy/Caddyfile, or import this file from that Caddyfile.
+# Do not put Caddy in Compose. It already fronts other sites on this machine.
+# Compose publishes the app on 127.0.0.1:3010. Caddy reaches that port on the host
+# and obtains the certificate for jobs.imranwebstudio.me by itself.
+
+jobs.imranwebstudio.me {
+	encode gzip
+	reverse_proxy 127.0.0.1:3010
+}
