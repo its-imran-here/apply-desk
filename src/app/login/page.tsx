@@ -16,10 +16,10 @@ export default async function LoginPage() {
   return (
     <main className="grid min-h-screen lg:grid-cols-2">
       <section className="hidden flex-col justify-between border-r border-border px-12 py-10 pb-16 lg:flex">
-        <p className="font-heading text-lg">Apply Desk</p>
+        <p className="text-xl font-extrabold tracking-tight"><span className="text-[#d8ff3e]">&lt;/&gt;</span> Apply<span className="text-[#d8ff3e]">Desk</span></p>
         <div className="max-w-md">
           <h1 className="font-heading text-5xl leading-tight">
-            Keep the hunt in one place.
+            Keep the hunt in <em className="font-heading font-normal italic text-[#d8ff3e]">one place.</em>
           </h1>
           <p className="mt-4 text-muted-foreground">
             Track every job application you send, the ones still waiting, and
@@ -33,7 +33,7 @@ export default async function LoginPage() {
         <div className="w-full max-w-sm">
           <div className="mb-8 flex items-start justify-between gap-4 lg:hidden">
             <div>
-              <p className="font-heading text-3xl">Apply Desk</p>
+              <p className="text-3xl font-extrabold tracking-tight"><span className="text-[#d8ff3e]">&lt;/&gt;</span> Apply<span className="text-[#d8ff3e]">Desk</span></p>
               <p className="mt-1 text-sm text-muted-foreground">
                 Your applications, in one desk
               </p>
@@ -49,7 +49,7 @@ export default async function LoginPage() {
               Welcome back to your desk.
             </p>
           </div>
-          <div className="rounded-xl bg-card p-5 ring-1 ring-foreground/10">
+          <div className="rounded-[18px] border border-border bg-card p-5">
             <LoginForm />
           </div>
           <p className="mt-4 text-center text-sm text-muted-foreground">

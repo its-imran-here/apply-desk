@@ -10,7 +10,7 @@ import {
 import { parseApplicationsCsv } from "~/lib/applications-csv";
 import { parseListQuery } from "~/lib/list-query";
 import { normalizeStatus } from "~/lib/status";
-import { dashboardStats, listApplications } from "~/server/applications/queries";
+import { analyticsStats, dashboardStats, listApplications } from "~/server/applications/queries";
 import {
   importApplications,
   isUniqueConstraint,
@@ -30,6 +30,9 @@ const listSchema = z.object({
 export const applicationRouter = createTRPCRouter({
   dashboard: protectedProcedure.query(({ ctx }) =>
     dashboardStats(ctx.db, ctx.userId),
+  ),
+  analytics: protectedProcedure.query(({ ctx }) =>
+    analyticsStats(ctx.db, ctx.userId),
   ),
 
   list: protectedProcedure.input(listSchema).query(({ ctx, input }) =>

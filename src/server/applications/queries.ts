@@ -2,6 +2,7 @@ import type { Prisma, PrismaClient } from "../../../generated/prisma";
 
 import type { ListQuery, SortKey } from "~/lib/list-query";
 import { ATTENTION_GROUPS } from "~/lib/status";
+import { computeAnalytics } from "~/lib/analytics";
 
 type Db = PrismaClient | Prisma.TransactionClient;
 
@@ -137,4 +138,14 @@ export async function dashboardStats(db: Db, userId: string) {
     earliest: span._min.appliedAt,
     latest: span._max.appliedAt,
   };
+}
+
+export async function analyticsStats(db: Db, userId: string) {
+  const rows = await db.application.findMany({
+    where: { userId },
+    select: { id: true, company: true, role: true, locationType: true, status: true,
+      statusGroup: true, appliedAt: true, updatedAt: true, keyRequirements: true,
+      jobLink: true, applyLink: true },
+  });
+  return computeAnalytics(rows);
 }
